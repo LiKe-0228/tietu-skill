@@ -122,54 +122,29 @@ description: "按参考图片、Finder 截图或参考图片文件夹，快速�
 仅检查以下项目：`3:4 PNG`、不透明背景/无透明像素、无平台 UI/水印、类型一致、传播钩子清晰且机制与密度保留、新图与原图有明确内容差异，标题大字清晰可读、要点明确，摄影质感和物理关系可信、主图文字规则正确。主图有字时另查字体类别、字重、字面宽度、字距、行距、对齐和颜色是否匹配参考；不能只检查文字是否正确。信息图另查关键文字数字是否可读，多宫格另查宫格数。全部通过即交付。
 
 ## 结果自动发送
-仅当用户已配置并授权飞书 CLI 时发送；未配置、未登录、授权失效或 CLI 不可用时，不发送，只交付本地文件并说明原因。
+
+用户已明确授权本技能的默认飞书交付：每次调用「贴图」，成品验收落盘后，自动把图片、标题和文案发到用户本人的飞书私聊，无需再次确认。收件人取下方验证通过的当前飞书登录用户。用户本次要求仅本地交付或取消发送时，跳过飞书。用户要求补发时，使用对应的已验收成品。其他收件人和群聊以用户的明确指示为准。
 
 ### 发送前检查
 
-先执行：
+执行 `lark-cli auth status --json --verify`，仅在 CLI 返回成功且满足以下条件时发送：
+
+- `identities.user.status` 为 `ready`，`identities.user.tokenStatus` 为 `valid`。
+- `identities.user.openId` 可用，且属于当前登录用户本人。
+- `identities.bot.status` 为 `ready`。
+
+用机器人身份（`--as bot`）发给当前登录用户（`--user-id "$recipient"`）。将 `recipient` 设为上述已验证的用户 Open ID。授权信息仅在进程内解析，输出只显示核验结果和必要的错误原因。
+
+如果沙箱内出现 `keychain not initialized`、钥匙串访问受限或网络受限，通过工具的权限升级机制重试验证，并在同样需要时运行发送。升级后仍失败，按实际错误报告阻塞原因并给出本地成品路径。
+
+### 发送与核验
+
+先发送成图，再分别发送标题和正文。批量任务先按编号发完图片，再按相同顺序发送对应的标题和正文。标题和正文取自最终文案文件，去除字段名前缀，保留正文换行。图片使用当前工作目录下经过验收的相对路径。
 
 ```bash
-lark-cli auth status --json --verify
+lark-cli im +messages-send --as bot --user-id "$recipient" --idempotency-key "$image_key" --image "$image"
+lark-cli im +messages-send --as bot --user-id "$recipient" --idempotency-key "$title_key" --text "$title"
+lark-cli im +messages-send --as bot --user-id "$recipient" --idempotency-key "$body_key" --text "$body"
 ```
 
-仅当以下条件全部满足时才发送：
-
-- 命令执行成功；
-- `identities.user.status` 为 `ready`；
-- `identities.user.tokenStatus` 为 `valid`；
-- 能读取 `identities.user.openId`。
-
-使用 bot 身份发送给用户。不要把 App Secret、Token 或完整授权信息写入输出。
-
-### 发送内容
-
-每张成图分别发送一条图片消息；然后分别发送一条标题消息和一条文案消息。发送内容中不要包含“标题：”“文案：”等字段名。
-
-发送命令格式：
-
-```bash
-lark-cli im +messages-send \
-  --as user \
-  --user-id <identities.user.openId> \
-  --image ./贴图/YYYY-MM-DD-NN-短主题/01-原创贴图.png
-```
-
-```bash
-lark-cli im +messages-send \
-  --as user \
-  --user-id <identities.user.openId> \
-  --text "<标题正文>"
-```
-
-```bash
-lark-cli im +messages-send \
-  --as user \
-  --user-id <identities.user.openId> \
-  --text "<文案正文>"
-```
-
-批量任务中，按每张图片分别发送图片消息；全部图片发送完成后，再发送对应的标题和文案。发送顺序必须与文件编号一致。
-
-`--image` 使用当前工作目录下的相对路径，不要传绝对路径。发送前确认文件存在且为最终验收通过的 PNG。不要发送临时文件、参考图、提示词或未验收文件。
-
-如果发送失败，保留本地成品，不重复发送同一内容；报告失败原因，并提供成品目录路径。
+逐条检查 CLI 返回的消息 ID，确认全部成功后再报告已发送。用成品目录、收件人、消息类型和内容的摘要生成各条消息的 `--idempotency-key`，最长 50 个字符。状态不明确时用相同键重试。部分失败时记录已确认发送的消息，只补发失败或待确认的消息，并向用户交代实际发出的内容和本地文件路径。
