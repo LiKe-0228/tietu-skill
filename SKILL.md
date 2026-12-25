@@ -139,7 +139,7 @@ lark-cli auth status --json --verify
 - `identities.user.tokenStatus` 为 `valid`；
 - 能读取 `identities.user.openId`。
 
-使用当前用户身份发送，不能使用 bot 身份。不要把 App Secret、Token 或完整授权信息写入输出。
+使用 bot 身份发送给用户。不要把 App Secret、Token 或完整授权信息写入输出。
 
 ### 发送内容
 
